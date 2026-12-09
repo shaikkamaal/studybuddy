@@ -1,0 +1,16 @@
+# Dependencies & builds
+node_modules/
+frontend/dist/
+
+# Runtime data (SQLite DB, WAL files, uploaded files)
+backend/data/
+
+# Local environment secrets — never commit these
+.env
+backend/.env
+frontend/.env
+
+# OS / editor noise
+.DS_Store
+*.log
+tsconfig.tsbuildinfo
