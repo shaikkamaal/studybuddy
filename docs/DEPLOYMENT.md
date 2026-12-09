@@ -68,7 +68,15 @@ docker run -d -p 8000:8000 -v studybuddy-data:/app/backend/data --env-file backe
 
 ## 3. PaaS (Render / Railway / Fly.io)
 
-- **Render**: one Web Service, build command `cd frontend && npm ci && npm run build && cd ../backend && npm ci`, start command `cd backend && npm start`, add a **persistent disk** mounted at `backend/data`, paste the env vars above in the dashboard.
+- **Render — easiest:** the repo ships a `render.yaml` blueprint (New → Blueprint → pick this repo). It pins `NODE_VERSION=22.22.3` (mandatory — `node:sqlite` needs Node ≥ 22.5), generates a strong `JWT_SECRET` automatically, and points `DATA_DIR` at the service filesystem. **Free tier caveat:** Render's free instances have an *ephemeral* filesystem — every redeploy wipes the SQLite database and uploads. Attach a persistent disk mounted at `/opt/render/project/src/backend/data` (paid instance) for persistent data.
+- **Render (manual Web Service)** if you don't use the blueprint — these exact values:
+  - Root directory: *(repo root — do NOT set it to `backend/`)*
+  - Build command: `cd frontend && npm ci && npm run build && cd ../backend && npm ci --omit=dev`
+  - Start command: `cd backend && npm start`
+  - Health check path: `/`
+  - Env vars: `NODE_VERSION=22.22.3`, `NODE_ENV=production`, `COOKIE_SECURE=true`, `JWT_SECRET=<random>`, `APP_URL=https://<your-service>.onrender.com`, `GEMINI_API_KEY`/`RESEND_API_KEY` optional.
+  - Common mistakes: leaving Node on the default old version (crashes at boot with `node:sqlite` not found), setting Root Directory to `backend/` (the build then can't find `frontend/`), or forgetting `npm ci` for the frontend (backend serves nothing → blank page).
+- **Railway**: same shape — root directory = repo root, build `cd frontend && npm ci && npm run build && cd ../backend && npm ci --omit=dev`, start `cd backend && npm start`, `NODE_VERSION=22.22.3`.
 - **Fly.io**: `fly launch` with the Dockerfile, `fly volumes create studybuddy_data`, `fly secrets set JWT_SECRET=...`.
 - Free tiers with ephemeral filesystems will **lose user data on redeploy** — always attach a volume or migrate to Postgres (below).
 
