@@ -1,0 +1,33 @@
+# Render Blueprint — deploys StudyBuddy as a single web service.
+# In the Render dashboard: New → Blueprint → pick this repo.
+# NOTE: free services have an ephemeral filesystem; user data (SQLite + uploads)
+# is lost on every redeploy/restart. For anything beyond a demo, use a paid
+# instance and attach a disk at /opt/render/project/src/backend/data
+# (DATA_DIR is already pointed there below).
+services:
+  - type: web
+    name: studybuddy
+    runtime: node
+    plan: free
+    buildCommand: cd frontend && npm ci && npm run build && cd ../backend && npm ci --omit=dev
+    startCommand: cd backend && npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: 22.22.3        # node:sqlite requires Node >= 22.5 — do not remove
+      - key: NODE_ENV
+        value: production
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: JWT_SECRET
+        generateValue: true   # Render generates a strong random secret
+      - key: APP_URL
+        sync: false           # set to https://<your-service>.onrender.com after first deploy
+      - key: DATA_DIR
+        value: /opt/render/project/src/backend/data
+      - key: GEMINI_API_KEY
+        sync: false           # optional — enables Buddy AI chat + timetable OCR
+      - key: RESEND_API_KEY
+        sync: false           # optional — sends password-reset email
+      - key: MAIL_FROM
+        sync: false
