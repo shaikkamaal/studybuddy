@@ -54,13 +54,17 @@ app.use('/api', miscRoutes);
 app.use('/api', (req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Unknown API route.' } }));
 
 // ---- Central error handler -----------------------------------------------------
+// AI upstream errors are safe to surface (they contain no secrets — the API key
+// is never included in them) and are essential for debugging configuration.
+const EXPOSED_CODES = new Set(['AI_UPSTREAM_ERROR', 'AI_EMPTY_RESPONSE', 'AI_NOT_CONFIGURED', 'VALIDATION', 'RATE_LIMITED']);
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
   const status = err.status || (err.type === 'entity.too.large' ? 413 : 500);
   const code = err.code || (status === 500 ? 'INTERNAL' : 'ERROR');
   if (status >= 500) console.error('[error]', err);
+  const expose = status < 500 || EXPOSED_CODES.has(code);
   res.status(status).json({
-    error: { code, message: status >= 500 ? 'Something went wrong on our side. Please try again.' : err.message },
+    error: { code, message: expose ? err.message : 'Something went wrong on our side. Please try again.' },
   });
 });
 

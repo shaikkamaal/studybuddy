@@ -74,9 +74,17 @@ router.put('/settings', (req, res) => {
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 3 * 1024 * 1024 } });
+// Wrap multer so file-size/type problems return clean 4xx messages instead of a 500.
+const uploadSingle = (mw, field) => (req, res, next) => mw.single(field)(req, res, (err) => {
+  if (!err) return next();
+  if (err.code === 'LIMIT_FILE_SIZE') {
+    return res.status(413).json({ error: { code: 'FILE_TOO_LARGE', message: field === 'file' && req.path.includes('avatar') ? 'That image is over 3 MB. Please choose a smaller one.' : 'That file is over 10 MB. Please compress it or take a smaller photo.' } });
+  }
+  return res.status(400).json({ error: { code: 'UPLOAD_ERROR', message: `Upload failed: ${err.message}` } });
+});
 const uploadsDir = () => { const d = path.join(DATA_DIR, 'uploads'); fs.mkdirSync(d, { recursive: true }); return d; };
 
-router.post('/profile/avatar', avatarUpload.single('file'), asyncHandler(async (req, res) => {
+router.post('/profile/avatar', uploadSingle(avatarUpload, 'file'), asyncHandler(async (req, res) => {
   const file = req.file;
   if (!file) return res.status(400).json({ error: { code: 'VALIDATION', message: 'Please choose an image file.' } });
   if (!/^image\/(png|jpe?g|webp|gif)$/.test(file.mimetype)) {
@@ -431,7 +439,7 @@ router.delete('/timetable/:id/cancel-date', (req, res) => {
 });
 
 // --- Timetable extraction: draft only, saved after explicit confirmation ----
-router.post('/timetable/extract', upload.single('file'), asyncHandler(async (req, res) => {
+router.post('/timetable/extract', uploadSingle(upload, 'file'), asyncHandler(async (req, res) => {
   const file = req.file;
   if (!file) return res.status(400).json({ error: { code: 'VALIDATION', message: 'Please upload a PDF or image of your timetable.' } });
   const isPdf = file.mimetype === 'application/pdf' || /\.pdf$/i.test(file.originalname);
