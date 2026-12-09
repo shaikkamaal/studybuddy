@@ -1,8 +1,17 @@
 // Optional Gemini integration. If GEMINI_API_KEY is not set the app keeps
 // working — AI endpoints respond with a clear "not configured" message and we
 // never pretend canned text is genuine AI output.
-const MODEL = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
+//
+// Model availability rots over time, so we call a fallback chain: the
+// configured GEMINI_MODEL first, then known-good defaults. Only "model not
+// found / deprecated" errors advance the chain — key/quota/safety failures throw.
 const API_ROOT = 'https://generativelanguage.googleapis.com/v1beta/models';
+
+const MODEL_CHAIN = [...new Set([
+  process.env.GEMINI_MODEL,
+  'gemini-2.5-flash',
+  'gemini-2.0-flash',
+].filter(Boolean))];
 
 export const aiConfigured = () => Boolean(process.env.GEMINI_API_KEY);
 
@@ -13,9 +22,48 @@ export function aiNotConfigured() {
   return err;
 }
 
-async function callGemini({ system, messages, json = false, temperature = 0.6 }) {
+const isModelNotFound = (status, message) =>
+  status === 404 || /not found|not (found|supported)|no longer available|deprecated|does not exist/i.test(message || '');
+
+// POST :generateContent against the first working model in the chain.
+// Never put the key in error messages.
+async function generateContent(body, { timeoutMs = 45_000 } = {}) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw aiNotConfigured();
+
+  let lastMessage = 'no models attempted';
+  for (const model of MODEL_CHAIN) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const resp = await fetch(`${API_ROOT}/${model}:generateContent?key=${encodeURIComponent(key)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok) return { data, model };
+      const message = data?.error?.message || `Gemini request failed (HTTP ${resp.status})`;
+      lastMessage = `${model}: ${message}`;
+      if (!isModelNotFound(resp.status, message)) {
+        const err = new Error(`Gemini error (${model}): ${message}`);
+        err.status = resp.status === 429 ? 429 : 502;
+        err.code = 'AI_UPSTREAM_ERROR';
+        throw err;
+      }
+      console.warn(`[ai] model ${model} unavailable, trying next in chain…`);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  const err = new Error(`None of the configured Gemini models are available (${MODEL_CHAIN.join(', ')}). Last error — ${lastMessage}. Set GEMINI_MODEL to a model your API key supports.`);
+  err.status = 502;
+  err.code = 'AI_UPSTREAM_ERROR';
+  throw err;
+}
+
+async function callGemini({ system, messages, json = false, temperature = 0.6 }) {
   const body = {
     contents: messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
     generationConfig: {
@@ -26,33 +74,14 @@ async function callGemini({ system, messages, json = false, temperature = 0.6 })
   };
   if (system) body.systemInstruction = { parts: [{ text: system }] };
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30_000);
-  try {
-    const resp = await fetch(`${API_ROOT}/${MODEL}:generateContent?key=${encodeURIComponent(key)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-      const message = data?.error?.message || `Gemini request failed (HTTP ${resp.status})`;
-      const err = new Error(message);
-      err.status = resp.status === 429 ? 429 : 502;
-      err.code = 'AI_UPSTREAM_ERROR';
-      throw err;
-    }
-    const text = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text).join('').trim();
-    if (!text) {
-      const err = new Error('The AI returned an empty response. Please try again.');
-      err.status = 502; err.code = 'AI_EMPTY_RESPONSE';
-      throw err;
-    }
-    return text;
-  } finally {
-    clearTimeout(timeout);
+  const { data } = await generateContent(body, { timeoutMs: 30_000 });
+  const text = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text).join('').trim();
+  if (!text) {
+    const err = new Error('The AI returned an empty response. Please try again.');
+    err.status = 502; err.code = 'AI_EMPTY_RESPONSE';
+    throw err;
   }
+  return text;
 }
 
 // Build a privacy-conscious academic context (no email/personal contact data).
@@ -105,28 +134,15 @@ export async function extractTimetableDraft({ text, imageParts }) {
   const parts = [];
   if (text) parts.push({ text: `Document text:\n${text.slice(0, 12000)}` });
   for (const img of imageParts || []) parts.push(img);
-  const messages = [{ role: 'user', content: parts.map((p) => p.text || '[image]').join('\n') }];
 
-  // Gemini vision requires inlineData parts; build custom contents.
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) throw aiNotConfigured();
   const body = {
     systemInstruction: { parts: [{ text: system }] },
     contents: [{ role: 'user', parts }],
     generationConfig: { temperature: 0.1, responseMimeType: 'application/json', maxOutputTokens: 4096 },
   };
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 45_000);
+  const { data } = await generateContent(body, { timeoutMs: 45_000 });
+  const raw = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text).join('').trim();
   try {
-    const resp = await fetch(`${API_ROOT}/${MODEL}:generateContent?key=${encodeURIComponent(key)}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: controller.signal,
-    });
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-      const err = new Error(data?.error?.message || `Gemini request failed (HTTP ${resp.status})`);
-      err.status = 502; err.code = 'AI_UPSTREAM_ERROR'; throw err;
-    }
-    const raw = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text).join('').trim();
     const parsed = JSON.parse(raw);
     const entries = Array.isArray(parsed?.entries) ? parsed.entries : [];
     return entries.map((e) => ({
@@ -139,7 +155,10 @@ export async function extractTimetableDraft({ text, imageParts }) {
       teacher: String(e.teacher || ''),
       uncertain: Array.isArray(e.uncertain) ? e.uncertain.map(String) : [],
     }));
-  } finally {
-    clearTimeout(timeout);
+  } catch {
+    const err = new Error('The AI returned a response I could not parse as a timetable. Please try a clearer image or enter classes manually.');
+    err.status = 502;
+    err.code = 'AI_EMPTY_RESPONSE';
+    throw err;
   }
 }
