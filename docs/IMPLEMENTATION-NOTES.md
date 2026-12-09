@@ -24,7 +24,7 @@ Sessions are httpOnly cookies (`SameSite=Lax`, `Secure` in production) — XSS c
 
 ## 5. AI honesty
 
-- Chat → Gemini (default `gemini-2.0-flash`) with a system prompt containing **only** academic context. No name, email, college, or contact details are ever sent.
+- Chat → Gemini (default `gemini-3.8-flash` with automatic fallback through `gemini-3.7-flash` then `gemini-2.5-flash`) with a system prompt containing **only** academic context. No name, email, college, or contact details are ever sent.
 - Without `GEMINI_API_KEY`: endpoints return `503` with a human-readable explanation and the UI renders a configuration panel. There is no scripted "fake Buddy".
 - Timetable import: PDF text is extracted **locally** with `pdf-parse`; images go to Gemini Vision. Output is a *draft table* — nothing reaches the database until you press “Save classes”. Uncertain fields are highlighted amber. Overlaps are detected server-side against your existing timetable; conflicts stop the save unless you explicitly allow them.
 
