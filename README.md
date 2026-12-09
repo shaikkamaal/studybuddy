@@ -59,7 +59,7 @@ See [`backend/.env.example`](backend/.env.example). Highlights:
 | `APP_URL` | recommended | Absolute URL used in password-reset links |
 | `COOKIE_SECURE` | prod on HTTPS | Adds `Secure` to the session cookie |
 | `GEMINI_API_KEY` | no* | Enables Buddy AI chat + timetable OCR/extraction. *Without it AI endpoints return an honest 503 and everything else works |
-| `GEMINI_MODEL` | no | Defaults to `gemini-2.0-flash` |
+| `GEMINI_MODEL` | no | Defaults to `gemini-3.8-flash` (fallback chain: 3.7, then 2.5) |
 | `RESEND_API_KEY` | no | Sends real password-reset emails. Without it the reset link is printed to the server console |
 | `DATA_DIR` | no | Where the SQLite DB + uploads live (default `backend/data/`) |
 

@@ -7,10 +7,13 @@
 // found / deprecated" errors advance the chain — key/quota/safety failures throw.
 const API_ROOT = 'https://generativelanguage.googleapis.com/v1beta/models';
 
+// Google retires model ids aggressively; prefer current GA ids, keep a couple of
+// fallbacks so a future retirement degrades to a warning, not an outage.
 const MODEL_CHAIN = [...new Set([
   process.env.GEMINI_MODEL,
+  'gemini-3.8-flash',
+  'gemini-3.7-flash',
   'gemini-2.5-flash',
-  'gemini-2.0-flash',
 ].filter(Boolean))];
 
 export const aiConfigured = () => Boolean(process.env.GEMINI_API_KEY);
@@ -36,9 +39,10 @@ async function generateContent(body, { timeoutMs = 45_000 } = {}) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const resp = await fetch(`${API_ROOT}/${model}:generateContent?key=${encodeURIComponent(key)}`, {
+      const resp = await fetch(`${API_ROOT}/${model}:generateContent`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        // Key in a header, not the URL — URLs end up in logs.
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify(body),
         signal: controller.signal,
       });
