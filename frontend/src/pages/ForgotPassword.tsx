@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Loader2, MailCheck, ArrowLeft, AlertCircle } from 'lucide-react';
 import AuthShell from '../components/AuthShell';
 import api, { ApiError } from '../lib/api';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState('');
@@ -15,7 +16,13 @@ export default function ForgotPassword() {
     setBusy(true);
     setError(null);
     try {
-      await api('/auth/forgot-password', { method: 'POST', body: { email: email.trim() } });
+      const addr = email.trim().toLowerCase();
+      if (isSupabaseConfigured && supabase) {
+        // Always resolves — Supabase never reveals whether the email exists.
+        await supabase.auth.resetPasswordForEmail(addr, { redirectTo: `${window.location.origin}/reset-password` });
+      } else {
+        await api('/auth/forgot-password', { method: 'POST', body: { email: addr } });
+      }
       setSent(true);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
@@ -53,7 +60,7 @@ export default function ForgotPassword() {
             {busy ? <Loader2 className="animate-spin" size={20} /> : 'Send reset link'}
           </button>
           <p className="text-center text-[11px] font-semibold leading-relaxed text-muted">
-            Self-hosted installs without an email provider print the reset link to the server console — ask your administrator.
+            The link expires shortly and can only be used once. If it does not arrive, check your spam folder.
           </p>
         </form>
       )}

@@ -31,3 +31,11 @@ services:
         sync: false           # optional — sends password-reset email
       - key: MAIL_FROM
         sync: false
+      - key: SUPABASE_URL
+        sync: false           # https://<ref>.supabase.co (from Supabase project Settings → API)
+      - key: SUPABASE_ANON_KEY
+        sync: false           # anon (publishable) key ONLY — never the service-role key
+      - key: VITE_SUPABASE_URL
+        sync: false           # same value as SUPABASE_URL — baked into the frontend bundle at build time
+      - key: VITE_SUPABASE_ANON_KEY
+        sync: false           # same value as SUPABASE_ANON_KEY

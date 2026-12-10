@@ -62,6 +62,16 @@ See [`backend/.env.example`](backend/.env.example). Highlights:
 | `GEMINI_MODEL` | no | Defaults to `gemini-3.8-flash` (fallback chain: 3.7, then 2.5) |
 | `RESEND_API_KEY` | no | Sends real password-reset emails. Without it the reset link is printed to the server console |
 | `DATA_DIR` | no | Where the SQLite DB + uploads live (default `backend/data/`) |
+| `SUPABASE_URL` | no* | Your existing Supabase project URL (`https://<ref>.supabase.co`). *Without it, the app uses legacy cookie auth and collaboration features stay offline |
+| `SUPABASE_ANON_KEY` | no* | Supabase **anon (publishable)** key — bounded by RLS. NEVER the service-role key |
+| `VITE_SUPABASE_URL` | no* | Same value, baked into the frontend bundle at build time |
+| `VITE_SUPABASE_ANON_KEY` | no* | Same value as `SUPABASE_ANON_KEY` |
+
+> **Supabase (M1):** your existing project now hosts the collaboration schema (groups,
+> notes, tasks, messages, progress, notifications) with real RLS, a signup-triggered
+> profile bootstrap and storage buckets — login is Supabase Auth (email verification +
+> password recovery). Full architecture, security model and setup steps:
+> [`docs/SUPABASE.md`](docs/SUPABASE.md).
 
 ## Architecture
 
@@ -81,7 +91,7 @@ See [`backend/.env.example`](backend/.env.example). Highlights:
                                          └─────────────────────────────────┘
 ```
 
-**Why SQLite instead of hosted Postgres/Supabase?** The sandbox this project was built in can't reach external database hosts, and Supabase wasn't provisionable from the execution environment. SQLite (embedded, transactional, WAL-mode) keeps the app fully self-contained and deployable anywhere with zero external services. The schema maps 1:1 onto PostgreSQL (see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for the migration path, including swapping to Supabase with real RLS policies).
+**Why SQLite instead of hosted Postgres/Supabase?** The sandbox this project was built in can't reach external database hosts, and Supabase wasn't provisionable from the execution environment. SQLite (embedded, transactional, WAL-mode) keeps the app fully self-contained and deployable anywhere with zero external services. The schema maps 1:1 onto PostgreSQL (see [`docs/SUPABASE.md`](docs/SUPABASE.md) for the implemented Supabase integration and [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for the general migration path).
 
 **Data isolation:** every query is bound to `req.userId` from the verified session — the same discipline PostgreSQL RLS enforces, applied at the data-access layer. `foreign_keys = ON`, `ON DELETE CASCADE` (or `SET NULL`) for owned data, `UNIQUE` constraints for indexes/dedupe, CHECK constraints on every enum.
 
