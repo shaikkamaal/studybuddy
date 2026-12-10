@@ -50,3 +50,15 @@ A scheduler needs something to wake it. The backend instead *derives* due/overdu
 ## 10. Repo hygiene
 
 `backend/data/` (SQLite + uploads), `node_modules/`, `frontend/dist/` and `.env` are git-ignored. The database is re-created from `backend/migrations/001_init.sql` on first boot. No secrets exist anywhere in the frontend bundle — all AI calls happen server-side.
+
+## 8. Supabase (existing project) as the collaboration layer — Milestone 1
+
+The brief's collaboration platform (groups/notes/tasks/messages/progress/notifications) was built on the
+user's **existing** Supabase project (`csrvvbdbkonphhinxhhc`), never on a new one. The original
+`public.profiles` table was not recreated/altered — only four additive policies were added to it.
+Architecture is **hybrid**: Supabase Auth (email verification ON) is the single identity; the Express
+planner keeps its local SQLite store keyed by the Supabase user id via a shadow `users` row. Express
+verifies the Supabase access token server-side (`/auth/v1/user`, 60s cache, anon key only); the anon key
+is the only credential anywhere near the client. Notifications are insert-denied for clients and
+is_read-only via column privileges; storage is path-scoped by RLS (`personal/<uid>/`, `group/<gid>/`).
+Details, limitations and verification evidence: [`docs/SUPABASE.md`](SUPABASE.md).

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Loader2, AlertCircle, ArrowRight, Check } from 'lucide-react';
+import { Eye, EyeOff, Loader2, AlertCircle, ArrowRight, Check, MailCheck } from 'lucide-react';
 import AuthShell from '../components/AuthShell';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../lib/api';
@@ -16,6 +16,7 @@ export default function Register() {
   const [show, setShow] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
   const score = passwordScore(password);
   const strengthLabel = ['Too weak', 'Getting there', 'Good', 'Strong', 'Excellent'][score];
 
@@ -25,14 +26,38 @@ export default function Register() {
     if (name.trim().length < 2) return setError('Please enter your full name.');
     setBusy(true);
     try {
-      await register(name.trim(), email.trim(), password);
-      navigate('/onboarding', { replace: true });
+      const res = await register(name.trim(), email.trim(), password);
+      if (res.pendingConfirmation) {
+        setAwaitingConfirmation(true);
+      } else {
+        navigate('/onboarding', { replace: true });
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
     } finally {
       setBusy(false);
     }
   };
+
+  if (awaitingConfirmation) {
+    return (
+      <AuthShell
+        title="Confirm your email"
+        subtitle="One quick step and your account is live."
+        footer={<>Wrong email? <Link to="/register" onClick={() => setAwaitingConfirmation(false)} className="font-extrabold text-primary-600 hover:underline">Start again</Link></>}
+      >
+        <div className="flex flex-col items-center gap-3 rounded-2xl border border-mint-200 bg-mint-50 px-5 py-8 text-center">
+          <MailCheck size={40} className="text-mint-500" />
+          <p className="font-display font-bold text-ink">Check your inbox</p>
+          <p className="max-w-xs text-sm font-medium text-muted">
+            We sent a confirmation link to <span className="font-bold text-ink">{email}</span>.
+            Click it to activate your account, then{' '}
+            <Link to="/login" className="font-bold text-primary-600 hover:underline">log in</Link>.
+          </p>
+        </div>
+      </AuthShell>
+    );
+  }
 
   return (
     <AuthShell
@@ -78,7 +103,7 @@ export default function Register() {
           {busy ? <Loader2 className="animate-spin" size={20} /> : <>Create account <ArrowRight size={18} /></>}
         </button>
         <p className="text-center text-[11px] font-semibold leading-relaxed text-muted">
-          By creating an account you agree to store your academic data on this server. Your password is hashed with bcrypt — never stored in plain text.
+          By creating an account you agree to store your academic data on this server. Your password is never stored in plain text — sign-in is handled by Supabase Auth.
         </p>
       </form>
     </AuthShell>

@@ -1,5 +1,10 @@
-// Thin typed wrapper around fetch. Cookies are first-party (same origin), so no
-// tokens are ever stored in localStorage.
+// Thin typed wrapper around fetch. Two auth transports are supported:
+//   1. Authorization: Bearer <supabase access token>  (when Supabase is configured)
+//   2. First-party sb_token httpOnly cookie           (legacy fallback)
+// The Supabase access token is attached automatically — it is read from the
+// client's stored session, never from localStorage directly in our code.
+import { supabase } from './supabase';
+
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public details?: unknown) {
     super(message);
@@ -7,12 +12,21 @@ export class ApiError extends Error {
   }
 }
 
+async function authHeaders(): Promise<Record<string, string>> {
+  if (!supabase) return {};
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 async function api<T>(path: string, options: { method?: string; body?: unknown; formData?: FormData } = {}): Promise<T> {
   const { method = 'GET', body, formData } = options;
+  const headers: Record<string, string> = { ...(await authHeaders()) };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
   const res = await fetch(`/api${path}`, {
     method,
     credentials: 'same-origin',
-    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    headers: Object.keys(headers).length ? headers : undefined,
     body: formData ?? (body !== undefined ? JSON.stringify(body) : undefined),
   });
   let data: unknown = null;

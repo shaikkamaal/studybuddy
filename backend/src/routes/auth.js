@@ -101,7 +101,10 @@ router.post('/change-password', requireAuth, rateLimit({ windowMs: 15 * 60 * 100
   const pwProblem = passwordProblem(next);
   if (pwProblem) return res.status(400).json({ error: { code: 'VALIDATION', message: pwProblem } });
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.userId);
-  const ok = await bcrypt.compare(current, user.password_hash);
+  if (user?.password_hash === 'supabase-managed') {
+    return res.status(400).json({ error: { code: 'USE_SUPABASE_AUTH', message: 'This account signs in with Supabase Auth. Use "Forgot password?" on the login page to change your password.' } });
+  }
+  const ok = user ? await bcrypt.compare(current, user.password_hash) : false;
   if (!ok) return res.status(400).json({ error: { code: 'BAD_CREDENTIALS', message: 'Your current password is incorrect.' } });
   db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').run(await bcrypt.hash(next, 10), nowIso(), user.id);
   res.json({ ok: true });
@@ -111,7 +114,13 @@ router.post('/change-password', requireAuth, rateLimit({ windowMs: 15 * 60 * 100
 router.delete('/account', requireAuth, asyncHandler(async (req, res) => {
   const password = String(req.body?.password ?? '');
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.userId);
-  const ok = user ? await bcrypt.compare(password, user.password_hash) : false;
+  let ok = false;
+  if (user?.password_hash === 'supabase-managed') {
+    // Identity already proven by the verified Supabase bearer token in requireAuth.
+    ok = req.authVia === 'supabase';
+  } else {
+    ok = user ? await bcrypt.compare(password, user.password_hash) : false;
+  }
   if (!ok) return res.status(400).json({ error: { code: 'BAD_CREDENTIALS', message: 'Your password is incorrect. Account was not deleted.' } });
 
   // Remove uploaded files from disk (best effort).

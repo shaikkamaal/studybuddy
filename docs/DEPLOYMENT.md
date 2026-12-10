@@ -97,6 +97,13 @@ docker run -d -p 8000:8000 -v studybuddy-data:/app/backend/data --env-file backe
 
 ## 5. PostgreSQL / Supabase migration (the “real RLS” path)
 
+> **Status: implemented (Milestone 1).** The collaboration half of StudyBuddy now runs on your
+> existing Supabase project — tables, RLS, triggers, storage and Supabase Auth are live there.
+> See [`SUPABASE.md`](SUPABASE.md) for the architecture, the security model and the exact
+> setup (Site URL, redirect URLs, env vars). The checklist below remains valid for the
+> remaining SQLite-owned data (planner/analytics) if you ever want to move it too.
+
+
 The schema (`backend/migrations/001_init.sql`) is written to port directly:
 
 | SQLite | PostgreSQL |

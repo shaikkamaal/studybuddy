@@ -1,6 +1,7 @@
 // Small shared helpers: validation, auth middleware, rate limiting.
 import jwt from 'jsonwebtoken';
 import crypto from 'node:crypto';
+import { supabaseConfigured, verifySupabaseToken, provisionLocalUser } from './supabase.js';
 
 // ---- JWT secret -------------------------------------------------------------
 // Never hardcode a secret. In production you MUST set JWT_SECRET. For local
@@ -31,16 +32,37 @@ function readToken(req) {
   return null;
 }
 
-export function requireAuth(req, res, next) {
+// Express 4 does not catch async middleware rejections — wrap everything.
+async function requireAuthAsync(req, res, next) {
+  const header = req.headers.authorization || '';
   const token = readToken(req);
   if (!token) return res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Please log in to continue.' } });
+
+  // Preferred path: a Supabase access token (browser signs in via Supabase Auth).
+  if (header.startsWith('Bearer ') && supabaseConfigured) {
+    const supa = await verifySupabaseToken(token);
+    if (!supa) {
+      return res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Your session has expired. Please log in again.' } });
+    }
+    const local = provisionLocalUser(supa);
+    req.userId = local.id;
+    req.authVia = 'supabase';
+    return next();
+  }
+
+  // Fallback path: legacy first-party JWT cookie (or Bearer when Supabase is off).
   try {
     const payload = jwt.verify(token, JWT_SECRET);
     req.userId = payload.sub;
+    req.authVia = 'legacy';
     next();
   } catch {
     return res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Your session has expired. Please log in again.' } });
   }
+}
+
+export function requireAuth(req, res, next) {
+  Promise.resolve().then(() => requireAuthAsync(req, res, next)).catch(next);
 }
 
 export function setAuthCookie(res, token) {
